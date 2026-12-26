@@ -1,0 +1,7 @@
+datasets
+transformers[torch]>=4.41,<5
+sentencepiece
+evaluate
+rouge_score
+nltk
+bert_score

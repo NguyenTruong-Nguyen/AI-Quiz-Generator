@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+python-multipart
+pdfplumber
+underthesea
+transformers>=4.41,<5
+torch
+sentencepiece
+pytest
+httpx
+google-genai>=1.0,<2

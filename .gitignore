@@ -1,0 +1,49 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Test and tool caches
+.pytest_cache/
+.pytest-tmp/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Model checkpoints and generated outputs
+checkpoints/
+results/
+*.safetensors
+*.pt
+*.pth
+*.bin
+
+# Generated datasets
+data/raw/*
+data/processed/*
+!data/**/.gitkeep
+
+# Evaluation outputs
+human_eval*.csv
+human_eval_summary.json
+
+# Temporary diagnostics and archives
+diagnose_essay_gemini.py
+ai-quiz-generator.zip
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
