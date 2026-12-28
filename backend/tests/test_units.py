@@ -27,8 +27,10 @@ def test_validator_statuses():
     item = {"question": "Trường mở vào năm nào?", "correct": 0, "evidence": ev,
             "options": ["2006", "2008", "2009", "2010"]}
     assert validate(item, ev, [], "model")[0] == "PASS"
-    assert validate({**item, "options": ["2006", "2007", "2009", "2010"]},
-                    ev, [], "model")[0] == "WARNING"
+    conflicting_context = "Trường mở vào năm 2006. Trường mở vào năm 2007."
+    ambiguous_item = {**item, "evidence": "Trường mở vào năm 2006.",
+                      "options": ["2006", "2007", "2009", "2010"]}
+    assert validate(ambiguous_item, conflicting_context, [], "model")[0] == "WARNING"
     assert validate({**item, "question": ""}, ev, [], "model")[0] == "FAIL"
 
 
