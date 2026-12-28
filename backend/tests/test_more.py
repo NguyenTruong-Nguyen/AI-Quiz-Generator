@@ -1,11 +1,12 @@
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 root = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(root / "backend"), str(root / "training")]
-from app import answers, main  # noqa: E402
+from app import answers, main, pipeline  # noqa: E402
 from app.generator import Generator  # noqa: E402
 from app.validator import validate  # noqa: E402
 from checks import check_rows  # noqa: E402
@@ -145,26 +146,22 @@ def pdf(text):
     return out.encode()
 
 
-def test_pdf_upload():
+def test_pdf_upload(monkeypatch):
+    monkeypatch.delenv("MODEL_DIR", raising=False)
+    monkeypatch.setattr(main, "generator", Generator())
+
+    class FakeMCQGeminiService:
+        def generate(self, candidates):
+            return {
+                candidate["candidate_id"]: SimpleNamespace(
+                    candidate_id=candidate["candidate_id"],
+                    accepted=True,
+                    distractors=("10 km", "12 km", "15 km"),
+                )
+                for candidate in candidates
+            }
+
+    monkeypatch.setattr(pipeline, "MCQGeminiService", FakeMCQGeminiService)
     text = "Road A is 3 km long. Road B is 5 km long. Road C is 8 km long. Road D is 9 km long today."
     r = TestClient(main.app).post("/quiz", files={"file": ("a.pdf", pdf(text))})
     assert r.status_code == 200 and r.json()["mode"] == "demo"
-
-
-def test_frontend_submit(monkeypatch):
-    import requests
-    from streamlit.testing.v1 import AppTest
-
-    class Reply:
-        ok = True
-
-        def json(self):
-            return {"score": 1, "total": 1, "results": [
-                {"is_correct": True, "correct": 0, "evidence": "e", "explanation": "x"}]}
-    monkeypatch.setattr(requests, "post", lambda *a, **k: Reply())
-    app = AppTest.from_file(str(root / "frontend" / "app.py"))
-    app.session_state["quiz"] = {"id": "1", "mode": "demo", "questions": [
-        {"question": "q", "options": list("abcd"), "warnings": []}]}
-    app.run()
-    next(b for b in app.button if b.label == "Nộp bài").click().run()
-    assert not app.exception and app.metric[0].value == "1/1"

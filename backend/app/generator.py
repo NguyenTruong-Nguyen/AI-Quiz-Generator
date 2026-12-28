@@ -10,6 +10,12 @@ class GenerationError(RuntimeError):
     pass
 
 
+def fast_mode_enabled():
+    """Fast mode is enabled by default; an explicit zero keeps legacy generation."""
+    value = os.getenv("MCQ_FAST_MODE")
+    return value is None or value.strip() != "0"
+
+
 class Generator:
     """Không có MODEL_DIR: demo. Có MODEL_DIR mà lỗi: dừng, không chuyển sang demo."""
 
@@ -50,10 +56,50 @@ class Generator:
         try:
             inputs = self._prepare_inputs(context, answer)
             with torch.inference_mode():
-                out = self.model.generate(**inputs, max_new_tokens=64, num_beams=4)
+                out = self.model.generate(**inputs, max_new_tokens=64,
+                                          num_beams=2 if fast_mode_enabled() else 4)
             text = self.tokenizer.decode(out[0], skip_special_tokens=True).strip()
         except Exception as error:
             raise GenerationError(f"Mô hình sinh câu hỏi bị lỗi: {error}") from error
         if not text:
-            log.warning("Mô hình sinh chuỗi rỗng, bỏ qua đáp án %r", answer)
+            log.warning("Question generation returned empty output")
         return text
+
+    def questions(self, candidates, fast_mode=True):
+        """Generate aligned questions for ``(context, sentence, answer)`` rows."""
+        candidates = list(candidates)
+        if not candidates:
+            return []
+        if not self.model:
+            return ["Điền vào chỗ trống: " + sentence.replace(answer, "_____")
+                    for _context, sentence, answer in candidates]
+
+        import torch
+        results = [None] * len(candidates)
+        try:
+            texts = [build_token_limited_input(context, answer, self.tokenizer,
+                                               self.source_length, self.answer_first)
+                     for context, _sentence, answer in candidates]
+            inputs = self.tokenizer(texts, return_tensors="pt", padding=True,
+                                    truncation=False, return_token_type_ids=False).to(self.device)
+            with torch.inference_mode():
+                outputs = self.model.generate(
+                    **inputs, max_new_tokens=64, num_beams=2 if fast_mode else 4)
+            if len(outputs) != len(candidates):
+                raise ValueError("model returned a different batch size")
+            for index, output in enumerate(outputs):
+                try:
+                    results[index] = self.tokenizer.decode(
+                        output, skip_special_tokens=True).strip()
+                except Exception as error:
+                    results[index] = GenerationError(
+                        f"Question decode failed: {type(error).__name__}")
+            return results
+        except Exception:
+            # A batch-level failure may still be recoverable when rows are retried alone.
+            for index, (context, sentence, answer) in enumerate(candidates):
+                try:
+                    results[index] = self.question(context, sentence, answer)
+                except Exception as error:
+                    results[index] = error
+            return results
